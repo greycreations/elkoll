@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { MONTHS, previousPeriod, ratio, sum, summarize, total, type Month } from '../../shared/calc.ts';
+import { MONTHS, previousPeriod, ratio, sum, summarize, type Row } from '../../shared/calc.ts';
 import type { Filter } from './App.tsx';
 import { COLORS, kr, num } from './format.ts';
 
@@ -11,7 +11,7 @@ const PARTS = [
   { key: 'gridFee', label: 'Elnät fast', color: COLORS.gridFee },
 ] as const;
 
-interface Props { months: Month[]; selected: Month[]; filter: Filter; setFilter: (f: Partial<Filter>) => void }
+interface Props { months: Row[]; selected: Row[]; filter: Filter; setFilter: (f: Partial<Filter>) => void }
 
 export function Analysis({ months, selected, filter, setFilter }: Props) {
   const [hidden, setHidden] = useState<string[]>([]);
@@ -27,8 +27,8 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
   ).map((b) => ({
     name: b.name, pick: b.pick,
     ...Object.fromEntries(PARTS.map((p) => [p.key, sum(b.rows, (m) => m[p.key])])),
-    car: sum(b.rows, (m) => m.carKwh),
-    house: sum(b.rows, (m) => m.kwh - m.carKwh),
+    car: sum(b.rows, (m) => m.carUsed),
+    house: sum(b.rows, (m) => m.kwh - m.carUsed),
   }));
 
   const now = summarize(selected);
@@ -43,8 +43,8 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
   const kpis = [
     { label: 'Total kostnad', value: kr(now.cost), ...delta('cost') },
     { label: 'Förbrukning', value: `${num(now.kwh)} kWh`, ...delta('kwh') },
-    { label: 'Snittpris, allt inräknat', value: `${num(now.orePerKwh)} öre/kWh`, ...delta('orePerKwh') },
-    { label: 'Andel fasta avgifter', value: `${num(now.fixedShare)} %`, ...delta('fixedShare') },
+    { label: 'Snittpris, allt inräknat', value: now.incomplete < selected.length ? `${num(now.orePerKwh)} öre/kWh` : '–', ...delta('orePerKwh') },
+    { label: 'Andel fasta avgifter', value: now.incomplete < selected.length ? `${num(now.fixedShare)} %` : '–', ...delta('fixedShare') },
   ];
 
   const yearly = MONTHS.map((name, i) => {
@@ -52,20 +52,20 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
     const prev = months.find((m) => m.year === currentYear - 1 && m.month === i + 1);
     return {
       name, cur: cur?.kwh, prev: prev?.kwh,
-      all: cur?.kwh ? (total(cur) / cur.kwh) * 100 : undefined,
-      energy: cur?.kwh ? (cur.energyCost / cur.kwh) * 100 : undefined,
+      all: cur?.complete && cur.kwh ? (cur.total / cur.kwh) * 100 : undefined,
+      energy: cur?.hasTibber && cur.kwh ? (cur.energyCost / cur.kwh) * 100 : undefined,
     };
   });
 
-  const extreme = (score: (m: Month) => number, text: (m: Month) => string) => {
-    const best = selected.length ? selected.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;
+  const extreme = (score: (m: Row) => number, text: (m: Row) => string, rows = selected) => {
+    const best = rows.length ? rows.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;
     return best ? `${MONTHS[best.month - 1]} ${best.year} · ${text(best)}` : 'Ingen data';
   };
-  const energyOre = (m: Month) => ratio(m.energyCost, m.kwh) * 100;
+  const energyOre = (m: Row) => ratio(m.energyCost, m.kwh) * 100;
   const facts = [
-    ['Dyraste månaden', extreme(total, (m) => kr(total(m)))],
+    ['Dyraste månaden', extreme((m) => m.total, (m) => kr(m.total))],
     ['Högst förbrukning', extreme((m) => m.kwh, (m) => `${num(m.kwh)} kWh`)],
-    ['Lägsta elpris (bara elhandel)', extreme((m) => (m.kwh ? -energyOre(m) : -Infinity), (m) => `${num(energyOre(m))} öre/kWh`)],
+    ['Lägsta elpris (bara elhandel)', extreme((m) => -energyOre(m), (m) => `${num(energyOre(m))} öre/kWh`, selected.filter((m) => m.hasTibber && m.kwh))],
     ['Snittkostnad per månad', selected.length ? kr(now.cost / selected.length) : 'Ingen data'],
   ];
   const carStats = [
@@ -82,6 +82,9 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
 
   return (
     <div className="stack">
+      {now.incomplete > 0 && (
+        <p className="muted">{now.incomplete} {now.incomplete === 1 ? 'månad' : 'månader'} i urvalet saknar en faktura. Snittpris och andel fasta avgifter räknas bara på kompletta månader.</p>
+      )}
       <div className="kpis">
         {kpis.map((k) => (
           <div className="card" key={k.label}>

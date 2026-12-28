@@ -1,11 +1,14 @@
 import { validateMonth, type MonthInput } from './calc.ts';
 
 const COLUMNS: [string, keyof MonthInput][] = [
-  ['år', 'year'], ['månad', 'month'], ['kwh', 'kwh'], ['el_kr', 'energyCost'],
-  ['nät_rörligt_kr', 'gridVariable'], ['elhandel_fast_kr', 'supplierFee'], ['nät_fast_kr', 'gridFee'],
-  ['bil_kwh', 'carKwh'], ['bil_kr', 'carCost'], ['avtal', 'contract'], ['kvartspris_öre', 'spotOre'],
+  ['år', 'year'], ['månad', 'month'], ['avtal', 'contract'], ['kvartspris_öre', 'spotOre'],
+  ['tibber_kwh', 'tibberKwh'], ['spot_kr', 'spot'], ['rewards_kr', 'rewards'], ['påslag_öre', 'markupOre'],
+  ['rörligt_öre', 'variableOre'], ['månadsavgift_kr', 'monthlyFee'], ['tibber_faktura_kr', 'tibberTotal'],
+  ['säkring_a', 'fuse'], ['fast_avgift_år_kr', 'gridYearFee'], ['överföring_öre', 'transferOre'], ['skatt_öre', 'taxOre'],
+  ['start_datum', 'startDate'], ['start_kwh', 'startReading'], ['slut_datum', 'endDate'], ['slut_kwh', 'endReading'],
+  ['nät_faktura_kr', 'gridTotal'], ['bil_kwh', 'carKwh'], ['bil_kr', 'carCost'],
 ];
-const REQUIRED = ['år', 'månad', 'kwh', 'el_kr'];
+const REQUIRED = ['år', 'månad'];
 
 export function toCsv(months: MonthInput[]) {
   const cell = (v: unknown) => (v === null ? '' : String(v).replace('.', ','));

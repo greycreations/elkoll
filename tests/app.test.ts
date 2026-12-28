@@ -1,50 +1,97 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.ts';
 import { openDb } from '../server/db.ts';
-import { breakEvenOre, compare, previousPeriod, summarize, validateMonth, DEFAULT_SETTINGS } from '../shared/calc.ts';
+import { breakEvenOre, compare, derive, previousPeriod, readMonth, summarize, validateMonth, DEFAULT_SETTINGS } from '../shared/calc.ts';
 import { parseCsv, toCsv } from '../shared/csv.ts';
 
-const base = { year: 2026, month: 1, kwh: 2000, energyCost: 2200, gridVariable: 1400, supplierFee: 49, gridFee: 445, carKwh: 300, carCost: 500, contract: 'kvart' as const, spotOre: null };
+// Påhittade, jämna siffror så att summorna går att räkna i huvudet.
+const raw = {
+  year: 2026, month: 1, contract: 'kvart', tibberKwh: 1000, spot: 1000, rewards: 40, markupOre: 6, variableOre: 4, monthlyFee: 40,
+  gridYearFee: 6000, transferOre: 20, taxOre: 40, startReading: 5000, endReading: 6000, carKwh: 250,
+};
+const base = readMonth(raw);
+const row = (change: object = {}, id = 1) => derive({ id, ...readMonth({ ...raw, ...change }) });
 
-test('summering', () => {
-  const s = summarize([base]);
-  assert.equal(s.cost, 4094);
-  assert.equal(Math.round(s.orePerKwh), 205);
-  assert.equal(Math.round(s.fixedShare), 12);
+test('fakturaposterna räknas ihop, med moms på Tibber', () => {
+  const m = row();
+  assert.equal(m.tibberCalc, 1375); // (1000 − 40 + 60 + 40 + 40) × 1,25
+  assert.equal(m.gridCalc, 1100); // 500 + 200 + 400
+  assert.equal(m.total, 2475);
+  assert.equal(m.supplierFee + m.energyCost + m.gridFee + m.gridVariable, m.total);
+  assert.equal(m.carTotal, 481.25); // 250 × (1325 + 600) / 1000
+});
+
+test('fakturans summa går före posterna', () => {
+  const m = row({ tibberTotal: 1376, gridTotal: 1109 });
+  assert.equal(m.total, 2485);
+  assert.equal(m.gridFee, 509);
+  assert.equal(m.supplierFee + m.energyCost + m.gridFee + m.gridVariable, m.total);
+});
+
+test('en månad får sakna en av fakturorna', () => {
+  const onlyTibber = { ...raw, endReading: '' };
+  assert.ok('value' in validateMonth(onlyTibber));
+  assert.equal(derive(readMonth(onlyTibber)).total, 1375);
+  const onlyGrid = { ...raw, tibberKwh: '', spot: '' };
+  assert.ok('value' in validateMonth(onlyGrid));
+  assert.equal(derive(readMonth(onlyGrid)).kwh, 1000);
+  const s = summarize([row(), row({ endReading: '' })]);
+  assert.equal(s.incomplete, 1);
+  assert.equal(s.orePerKwh, 247.5);
 });
 
 test('jämförelse fast mot kvartspris', () => {
-  const c = compare(base, DEFAULT_SETTINGS);
-  assert.deepEqual([c.spot, c.fixed, c.diff], [2249, 1839, -410]);
-  assert.equal(compare({ ...base, contract: 'fast', spotOre: 50 }, DEFAULT_SETTINGS).spot, 1049);
-  const even = breakEvenOre([base], DEFAULT_SETTINGS);
-  assert.ok(Math.abs(compare(base, { ...DEFAULT_SETTINGS, fixedOre: even }).diff) < 1e-9);
+  const c = compare(row(), DEFAULT_SETTINGS);
+  assert.deepEqual([c.spot, c.fixed, c.diff], [1375, 939, -436]);
+  assert.equal(compare(row({ contract: 'fast', spotOre: 50 }), DEFAULT_SETTINGS).spot, 549);
+  const even = breakEvenOre([row()], DEFAULT_SETTINGS);
+  assert.ok(Math.abs(compare(row(), { ...DEFAULT_SETTINGS, fixedOre: even }).diff) < 1e-9);
 });
 
-test('föregående period kräver att alla månader finns', () => {
-  const now = { id: 1, ...base };
+test('föregående period kräver samma månader och samma fakturor', () => {
+  const now = row();
   assert.equal(previousPeriod([now], [now]), null);
-  const prev = { id: 2, ...base, year: 2025 };
-  assert.deepEqual(previousPeriod([now, prev], [now]), [prev]);
+  const prev = row({ year: 2025 }, 2);
+  assert.deepEqual(previousPeriod([prev, now], [now]), [prev]);
+  assert.equal(previousPeriod([row({ year: 2025, endReading: '' }, 2), now], [now]), null);
 });
 
 test('validering', () => {
-  assert.ok('error' in validateMonth({ ...base, carKwh: 3000 }));
-  assert.ok('error' in validateMonth({ ...base, month: 13 }));
-  assert.ok('error' in validateMonth({ ...base, kwh: '' }));
-  assert.ok('error' in validateMonth({ ...base, contract: 'fast' }));
-  const auto = validateMonth({ ...base, carCost: '' });
-  assert.ok('value' in auto);
-  assert.equal(auto.value.carCost, 540);
+  assert.ok('error' in validateMonth({ ...raw, carKwh: 3000 }));
+  assert.ok('error' in validateMonth({ ...raw, month: 13 }));
+  assert.ok('error' in validateMonth({ ...raw, spot: '' }));
+  assert.ok('error' in validateMonth({ ...raw, endReading: 4000 }));
+  assert.ok('error' in validateMonth({ ...raw, endDate: 'i går' }));
+  assert.ok('error' in validateMonth({ ...raw, contract: 'fast' }));
+  assert.ok('error' in validateMonth({ year: 2026, month: 1 }));
+  assert.equal(readMonth({ ...raw, rewards: '−40,00' }).rewards, 40);
 });
 
 test('CSV fram och tillbaka, med decimalkomma', () => {
-  const month = { ...base, kwh: 2000.5 };
+  const month = { ...base, tibberKwh: 1000.5, endDate: '2026-02-01' };
   assert.deepEqual(parseCsv(toCsv([month])), { months: [month] });
-  assert.ok('error' in parseCsv('år;månad\n2026;1'));
-  assert.ok('error' in parseCsv('år;månad;kwh;el_kr\n2026;1;10;5\n2026;1;10;5'));
+  assert.ok('error' in parseCsv('år;kwh\n2026;1'));
+  const csv = toCsv([base]);
+  assert.ok('error' in parseCsv(csv + csv.split('\r\n')[1]));
+});
+
+test('databas från första versionen sparas undan', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'elkoll-')), 'gammal.db');
+  const old = new DatabaseSync(path);
+  old.exec('CREATE TABLE months (id INTEGER PRIMARY KEY, energyCost REAL); INSERT INTO months VALUES (1, 100)');
+  old.close();
+  const migrated = openDb(path);
+  assert.deepEqual(migrated.list(), []);
+  migrated.close();
+  const check = new DatabaseSync(path);
+  assert.equal(check.prepare('SELECT energyCost FROM months_v1').get()!.energyCost, 100);
+  check.close();
 });
 
 const db = openDb(':memory:');
@@ -60,8 +107,8 @@ test('API: skapa, dubblett, ändra, ta bort', async () => {
   assert.equal(created.status, 201);
   const { id } = (await created.json()) as { id: number };
   assert.equal((await send('/months', 'POST', base)).status, 409);
-  assert.equal((await send(`/months/${id}`, 'PUT', { ...base, kwh: 1800 })).status, 200);
-  assert.equal(db.list()[0].kwh, 1800);
+  assert.equal((await send(`/months/${id}`, 'PUT', { ...base, tibberKwh: 1800 })).status, 200);
+  assert.equal(db.list()[0].tibberKwh, 1800);
   assert.equal((await send(`/months/${id}`, 'DELETE')).status, 204);
   assert.equal((await send(`/months/${id}`, 'DELETE')).status, 404);
 });

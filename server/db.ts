@@ -1,22 +1,21 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DEFAULT_SETTINGS, type Month, type MonthInput, type Settings } from '../shared/calc.ts';
-
-const FIELDS = ['year', 'month', 'kwh', 'energyCost', 'gridVariable', 'supplierFee', 'gridFee', 'carKwh', 'carCost', 'contract', 'spotOre'] as const;
+import { DATES, DEFAULT_SETTINGS, FIELDS, NUMBERS, type Month, type MonthInput, type Settings } from '../shared/calc.ts';
 
 export function openDb(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL');
+  // Tabellen från första versionen har andra kolumner. Den sparas undan, inget raderas.
+  const columns = db.prepare('PRAGMA table_info(months)').all() as { name: string }[];
+  if (columns.some((c) => c.name === 'energyCost')) db.exec('ALTER TABLE months RENAME TO months_v1');
   db.exec(`
-    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS months (
       id INTEGER PRIMARY KEY,
-      year INTEGER NOT NULL, month INTEGER NOT NULL,
-      kwh REAL NOT NULL, energyCost REAL NOT NULL, gridVariable REAL NOT NULL,
-      supplierFee REAL NOT NULL, gridFee REAL NOT NULL,
-      carKwh REAL NOT NULL, carCost REAL NOT NULL,
-      contract TEXT NOT NULL, spotOre REAL,
+      year INTEGER NOT NULL, month INTEGER NOT NULL, contract TEXT NOT NULL,
+      ${NUMBERS.map((f) => `${f} REAL`).join(', ')},
+      ${DATES.map((f) => `${f} TEXT`).join(', ')},
       UNIQUE (year, month)
     );
     CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);

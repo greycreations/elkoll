@@ -33,11 +33,25 @@ Databasen (SQLite) ligger i Docker-volymen `elkoll-data` och finns kvar när du 
 `docker compose down -v` raderar den. Säkerhetskopiera med **Exportera CSV** under Data.
 Exporten innehåller alla månader men inte de jämförelsepriser du ställt in.
 
+## Så fyller du i en månad
+
+Månaden är den då elen förbrukades. Skriv av siffrorna som de står på fakturorna:
+
+- **Tibber** (belopp exkl. moms): kWh, spotpris, Grid Rewards, fasta påslag och rörliga kostnader i öre/kWh,
+  månadsavgift och fakturans summa. Appen lägger på 25 % moms.
+- **Härryda Energi** (belopp inkl. moms): säkring, fast avgift per år, elöverföring och energiskatt i öre/kWh,
+  mätaravläsning vid start och slut samt fakturans summa.
+
+En månad kan sparas med bara den ena fakturan och kompletteras senare. Fakturans summa gäller i analysen när den
+är ifylld, annars räknas den ut från posterna.
+
 ## CSV-format
 
-Semikolonseparerad UTF-8, se [`exempel.csv`](exempel.csv). `år`, `månad`, `kwh` och `el_kr` krävs.
-`avtal` är `kvart` eller `fast`; för `fast` krävs `kvartspris_öre`.
-Tomt `bil_kr` räknas ut från månadens snittpris. Belopp anges inklusive moms.
+Semikolonseparerad UTF-8, se [`exempel.csv`](exempel.csv). `år` och `månad` krävs, och minst en av fakturorna.
+`avtal` är `kvart` eller `fast`; för `fast` krävs `kvartspris_öre`. Tomt `bil_kr` räknas ut från månadens snittpris.
+
+Kommer du från första versionen sparas den gamla tabellen undan som `months_v1` i databasen och visas inte längre.
+CSV-filer från den versionen går inte att importera.
 
 ## Utveckling
 

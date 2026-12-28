@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MONTHS, type Month, type Settings } from '../../shared/calc.ts';
+import { derive, MONTHS, type Row, type Settings } from '../../shared/calc.ts';
 import { api } from './api.ts';
 import { Analysis } from './Analysis.tsx';
 import { Compare } from './Compare.tsx';
@@ -13,7 +13,7 @@ const viewFromHash = (): View => (location.hash.slice(1) in VIEWS ? (location.ha
 
 export function App() {
   const [view, setView] = useState<View>(viewFromHash);
-  const [months, setMonths] = useState<Month[] | null>(null);
+  const [months, setMonths] = useState<Row[] | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState('');
   // year null = senaste året med data, 0 = alla år
@@ -23,7 +23,7 @@ export function App() {
   const reload = useCallback(async () => {
     try {
       const [m, s] = await Promise.all([api.months(), api.settings()]);
-      setMonths(m);
+      setMonths(m.map((row) => derive(row)));
       setSettings(s);
       setError('');
     } catch (e) {

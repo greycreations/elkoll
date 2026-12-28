@@ -30,7 +30,13 @@ input[type='checkbox'] { min-height: 0; }
 input[type='range'] { border: 0; padding: 0; width: 100%; }
 .hidden { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 .button:focus-within { outline: 2px solid #1d5fae; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: end; }
+.line { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 8px; }
+.line input { width: 100%; min-width: 0; }
+.result, .right { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .line { grid-template-columns: repeat(2, minmax(0, 1fr)); } .line > :first-child { grid-column: 1 / -1; } }
+table.data th, table.data td { padding: 8px 6px; font-size: 13px; }
+table.data td:nth-child(2), table.data th.group { text-align: left; }
+th.group, .sep { border-left: 1px solid #c3c8c4; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
 .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; }
 .split { display: flex; flex-wrap: wrap; gap: 28px; }
@@ -61,3 +67,9 @@ tr.deleting { background: #fbe9e5; }
 tr.editing { background: #e8f1fc; }
 .tag { margin-left: 6px; font-size: 11px; background: #e4e7e2; border-radius: 4px; padding: 2px 6px; }
 @media (max-width: 600px) { .page { padding: 12px; } nav a { padding: 11px 12px; } }
+/* År och månad ligger kvar när tabellen rullas i sidled. */
+table.data tbody td:nth-child(-n+2), table.data thead tr:last-child th:nth-child(-n+2) { position: sticky; left: 0; background: #fff; z-index: 1; }
+table.data tbody td:nth-child(1), table.data thead tr:last-child th:nth-child(1) { width: 48px; min-width: 48px; }
+table.data tbody td:nth-child(2), table.data thead tr:last-child th:nth-child(2) { left: 48px; }
+table.data tbody tr.editing td:nth-child(-n+2) { background: #e8f1fc; }
+table.data tbody tr.deleting td:nth-child(-n+2) { background: #fbe9e5; }
