@@ -1,0 +1,52 @@
+# Elkoll
+
+Håll koll på elförbrukning och elkostnad månad för månad.
+
+- **Analys:** kostnad per kostnadsslag, förbrukning mot föregående år, öre/kWh och bilens laddning.
+- **Fast vs rörligt:** vad ett fast pris hade kostat jämfört med kvartspris, månad för månad.
+- **Data:** lägg in, redigera och ta bort månader. Import och export som CSV.
+
+## Installera
+
+Du behöver bara Docker och filen [`docker-compose.yml`](docker-compose.yml):
+
+```sh
+curl -O https://raw.githubusercontent.com/greycreations/elkoll/main/docker-compose.yml
+docker compose up -d
+```
+
+I Windows PowerShell skriver du `curl.exe` i stället för `curl`.
+
+Öppna sedan <http://localhost:8080>.
+
+Kommandot fungerar när repot och paketet på GitHub Container Registry är publika.
+Är de privata behöver du hämta filen manuellt och först köra `docker login ghcr.io`.
+
+**Uppdatera:** `docker compose pull && docker compose up -d`
+
+**Säkerhet:** appen har ingen inloggning. Alla i ditt nätverk kan läsa och ändra data.
+Exponera den inte mot internet. Vill du bara nå den från datorn den körs på, ändra porten till `"127.0.0.1:8080:8080"`.
+
+## Data och säkerhetskopia
+
+Databasen (SQLite) ligger i Docker-volymen `elkoll-data` och finns kvar när du uppdaterar.
+`docker compose down -v` raderar den. Säkerhetskopiera med **Exportera CSV** under Data.
+Exporten innehåller alla månader men inte de jämförelsepriser du ställt in.
+
+## CSV-format
+
+Semikolonseparerad UTF-8, se [`exempel.csv`](exempel.csv). `år`, `månad`, `kwh` och `el_kr` krävs.
+`avtal` är `kvart` eller `fast`; för `fast` krävs `kvartspris_öre`.
+Tomt `bil_kr` räknas ut från månadens snittpris. Belopp anges inklusive moms.
+
+## Utveckling
+
+Kräver Node 24 eller senare.
+
+```sh
+npm install
+npm run dev       # API på port 8080
+npm run dev:web   # gränssnittet med automatisk omladdning, i en andra terminal
+npm test
+npm run build
+```

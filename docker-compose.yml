@@ -1,0 +1,12 @@
+services:
+  elkoll:
+    image: ghcr.io/greycreations/elkoll:latest
+    container_name: elkoll
+    ports:
+      - "8080:8080"
+    volumes:
+      - elkoll-data:/data
+    restart: unless-stopped
+
+volumes:
+  elkoll-data:

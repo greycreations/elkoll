@@ -1,0 +1,10 @@
+node_modules
+dist
+data
+*.db*
+preview
+.git
+.github
+tests
+.env
+.claude

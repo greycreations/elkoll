@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { MONTHS, previousPeriod, ratio, sum, summarize, total, type Month } from '../../shared/calc.ts';
+import type { Filter } from './App.tsx';
+import { COLORS, kr, num } from './format.ts';
+
+const PARTS = [
+  { key: 'energyCost', label: 'Förbrukad el', color: COLORS.energy },
+  { key: 'gridVariable', label: 'Elnät rörligt', color: COLORS.gridVariable },
+  { key: 'supplierFee', label: 'Elhandel fast', color: COLORS.supplierFee },
+  { key: 'gridFee', label: 'Elnät fast', color: COLORS.gridFee },
+] as const;
+
+interface Props { months: Month[]; selected: Month[]; filter: Filter; setFilter: (f: Partial<Filter>) => void }
+
+export function Analysis({ months, selected, filter, setFilter }: Props) {
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [cut, setCut] = useState(10);
+  const { year, month } = filter;
+  const years = [...new Set(months.map((m) => m.year))];
+  const currentYear = year || years.at(-1)!;
+
+  // Staplarnas indelning: år för år (vald månad eller alla år), annars månader i valt år.
+  const buckets = (month || !year
+    ? years.map((y) => ({ name: String(y), rows: months.filter((m) => m.year === y && (!month || m.month === month)), pick: { year: y } }))
+    : MONTHS.map((name, i) => ({ name, rows: months.filter((m) => m.year === year && m.month === i + 1), pick: { month: i + 1 } }))
+  ).map((b) => ({
+    name: b.name, pick: b.pick,
+    ...Object.fromEntries(PARTS.map((p) => [p.key, sum(b.rows, (m) => m[p.key])])),
+    car: sum(b.rows, (m) => m.carKwh),
+    house: sum(b.rows, (m) => m.kwh - m.carKwh),
+  }));
+
+  const now = summarize(selected);
+  const prevRows = year ? previousPeriod(months, selected) : null;
+  const before = prevRows && summarize(prevRows);
+  const delta = (key: 'cost' | 'kwh' | 'orePerKwh' | 'fixedShare') => {
+    if (!year) return { text: 'Välj ett år för att jämföra', tone: 'muted' };
+    if (!before || !before[key]) return { text: `Ingen jämförbar data för ${year - 1}`, tone: 'muted' };
+    const d = (now[key] / before[key] - 1) * 100;
+    return { text: `${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1).replace('.', ',')} % mot samma period ${year - 1}`, tone: d > 0 ? 'bad' : 'good' };
+  };
+  const kpis = [
+    { label: 'Total kostnad', value: kr(now.cost), ...delta('cost') },
+    { label: 'Förbrukning', value: `${num(now.kwh)} kWh`, ...delta('kwh') },
+    { label: 'Snittpris, allt inräknat', value: `${num(now.orePerKwh)} öre/kWh`, ...delta('orePerKwh') },
+    { label: 'Andel fasta avgifter', value: `${num(now.fixedShare)} %`, ...delta('fixedShare') },
+  ];
+
+  const yearly = MONTHS.map((name, i) => {
+    const cur = months.find((m) => m.year === currentYear && m.month === i + 1);
+    const prev = months.find((m) => m.year === currentYear - 1 && m.month === i + 1);
+    return {
+      name, cur: cur?.kwh, prev: prev?.kwh,
+      all: cur?.kwh ? (total(cur) / cur.kwh) * 100 : undefined,
+      energy: cur?.kwh ? (cur.energyCost / cur.kwh) * 100 : undefined,
+    };
+  });
+
+  const extreme = (score: (m: Month) => number, text: (m: Month) => string) => {
+    const best = selected.length ? selected.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;
+    return best ? `${MONTHS[best.month - 1]} ${best.year} · ${text(best)}` : 'Ingen data';
+  };
+  const energyOre = (m: Month) => ratio(m.energyCost, m.kwh) * 100;
+  const facts = [
+    ['Dyraste månaden', extreme(total, (m) => kr(total(m)))],
+    ['Högst förbrukning', extreme((m) => m.kwh, (m) => `${num(m.kwh)} kWh`)],
+    ['Lägsta elpris (bara elhandel)', extreme((m) => (m.kwh ? -energyOre(m) : -Infinity), (m) => `${num(energyOre(m))} öre/kWh`)],
+    ['Snittkostnad per månad', selected.length ? kr(now.cost / selected.length) : 'Ingen data'],
+  ];
+  const carStats = [
+    ['Laddat', `${num(now.carKwh)} kWh`],
+    ['Kostnad', kr(now.carCost)],
+    ['Andel av förbrukningen', `${num(ratio(now.carKwh, now.kwh) * 100)} %`],
+    ['Snittpris för laddningen', `${num(ratio(now.carCost, now.carKwh) * 100)} öre/kWh`],
+  ];
+
+  // Recharts ger index för den stapel man klickar på.
+  const drill = (_: unknown, index: number) => setFilter(buckets[index].pick);
+  const axis = { tickLine: false, axisLine: false, fontSize: 12 } as const;
+  const tip = (unit: string) => (v: unknown) => `${num(Number(v))} ${unit}`;
+
+  return (
+    <div className="stack">
+      <div className="kpis">
+        {kpis.map((k) => (
+          <div className="card" key={k.label}>
+            <div className="muted">{k.label}</div>
+            <div className="big">{k.value}</div>
+            <div className={`small ${k.tone}`}>{k.text}</div>
+          </div>
+        ))}
+      </div>
+
+      <section className="card">
+        <div className="head">
+          <div>
+            <h2>{month ? `${MONTHS[month - 1]}, år för år` : year ? `Kostnad per månad ${year}` : 'Kostnad per år'}</h2>
+            <div className="muted small">Kronor inkl. moms. Klicka på en stapel för att filtrera.</div>
+          </div>
+          <div className="chips">
+            {PARTS.map((p) => (
+              <button key={p.key} className="legend" aria-pressed={!hidden.includes(p.key)}
+                onClick={() => setHidden((h) => (h.includes(p.key) ? h.filter((k) => k !== p.key) : [...h, p.key]))}>
+                <span className="swatch" style={{ background: p.color }} />{p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <ResponsiveContainer width="100%" height={320}>
+          <BarChart data={buckets}>
+            <CartesianGrid vertical={false} stroke="#e6e8e4" />
+            <XAxis dataKey="name" {...axis} />
+            <YAxis {...axis} width={56} tickFormatter={num} />
+            <Tooltip formatter={tip('kr')} cursor={{ fill: 'rgba(23,32,28,0.06)' }} />
+            {PARTS.map((p) => (
+              <Bar key={p.key} dataKey={p.key} name={p.label} stackId="cost" fill={p.color} hide={hidden.includes(p.key)}
+                stroke="#fff" strokeWidth={1} maxBarSize={46} onClick={drill} cursor="pointer" isAnimationActive={false} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </section>
+
+      <section className="card split">
+        <div>
+          <h2>Bilen</h2>
+          <dl>{carStats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        </div>
+        <div>
+          <div className="keys"><span><i style={{ background: COLORS.car }} />Bilen, kWh</span><span><i style={{ background: COLORS.neutral }} />Huset i övrigt, kWh</span></div>
+          <ResponsiveContainer width="100%" height={230}>
+            <BarChart data={buckets}>
+              <CartesianGrid vertical={false} stroke="#e6e8e4" />
+              <XAxis dataKey="name" {...axis} />
+              <YAxis {...axis} width={48} tickFormatter={num} />
+              <Tooltip formatter={tip('kWh')} cursor={{ fill: 'rgba(23,32,28,0.06)' }} />
+              <Bar dataKey="car" name="Bilen" stackId="kwh" fill={COLORS.car} maxBarSize={40} isAnimationActive={false} />
+              <Bar dataKey="house" name="Huset i övrigt" stackId="kwh" fill={COLORS.neutral} maxBarSize={40} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <div className="pairs">
+        <section className="card">
+          <h2>Förbrukning, kWh</h2>
+          <div className="keys"><span><i style={{ background: COLORS.neutral }} />{currentYear - 1}</span><span><i style={{ background: COLORS.energy }} />{currentYear}</span></div>
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={yearly} barGap={2}>
+              <CartesianGrid vertical={false} stroke="#e6e8e4" />
+              <XAxis dataKey="name" {...axis} />
+              <YAxis {...axis} width={48} tickFormatter={num} />
+              <Tooltip formatter={tip('kWh')} cursor={{ fill: 'rgba(23,32,28,0.06)' }} />
+              <Bar dataKey="prev" name={String(currentYear - 1)} fill={COLORS.neutral} isAnimationActive={false} />
+              <Bar dataKey="cur" name={String(currentYear)} fill={COLORS.energy} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+        </section>
+
+        <section className="card">
+          <h2>Vad kostar en kWh {currentYear}? (öre)</h2>
+          <div className="keys"><span><i style={{ background: COLORS.car }} />Allt inräknat</span><span><i style={{ background: COLORS.energy }} />Bara elhandel</span></div>
+          <ResponsiveContainer width="100%" height={240}>
+            <LineChart data={yearly}>
+              <CartesianGrid vertical={false} stroke="#e6e8e4" />
+              <XAxis dataKey="name" {...axis} />
+              <YAxis {...axis} width={40} tickFormatter={num} />
+              <Tooltip formatter={tip('öre/kWh')} />
+              <Line dataKey="all" name="Allt inräknat" stroke={COLORS.car} strokeWidth={2} isAnimationActive={false} />
+              <Line dataKey="energy" name="Bara elhandel" stroke={COLORS.energy} strokeWidth={2} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </section>
+
+        <section className="card">
+          <h2>Värt att notera</h2>
+          <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        </section>
+
+        <section className="card">
+          <h2>Tänk om jag förbrukar mindre?</h2>
+          <label>Minskning av förbrukningen: <strong>{cut} %</strong>
+            <input type="range" min={0} max={40} step={5} value={cut} onChange={(e) => setCut(Number(e.target.value))} />
+          </label>
+          <div className="big">{kr((sum(selected, (m) => m.energyCost + m.gridVariable) * cut) / 100)}</div>
+          <p className="muted">Uppskattad besparing för valt urval. Fasta avgifter påverkas inte.</p>
+        </section>
+      </div>
+    </div>
+  );
+}
