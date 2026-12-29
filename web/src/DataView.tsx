@@ -14,7 +14,7 @@ const order = (m: { year: number; month: number }) => m.year * 12 + m.month;
 function carried(months: Row[], before: number): Partial<Form> {
   const last = months.filter((m) => order(m) < before).at(-1);
   if (!last) return {};
-  const keys = ['markupOre', 'monthlyFee', 'fuse', 'gridYearFee', 'transferOre', 'taxOre'] as const;
+  const keys = ['monthlyFee', 'fuse', 'gridYearFee', 'transferOre', 'taxOre'] as const;
   const result: Partial<Form> = Object.fromEntries(keys.map((k) => [k, text(last[k])]));
   if (order(last) === before - 1) {
     result.startDate = last.endDate ?? '';
@@ -120,6 +120,7 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
       ? <span className="good">Stämmer med posterna</span>
       : <span className="bad">Posterna ger {dec(calc)} kr ({diff > 0 ? '+' : '−'}{dec(Math.abs(diff))})</span>;
   };
+  const perKwh = (v: number | null) => (live.tibberKwh && v !== null && Number.isFinite(v) ? `${dec((v / live.tibberKwh) * 100)} öre/kWh` : '');
   const gridReady = live.hasGrid && live.gridKwh >= 0;
 
   return (
@@ -147,10 +148,10 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
             <h2>Tibber</h2>
             <p className="muted small">Belopp exkl. moms, som på fakturan. Appen lägger på {Math.round((VAT - 1) * 100)} %.</p>
             {line('Förbrukning, kWh', 'tibberKwh')}
-            {line('Spotpris, kr', 'spot', live.hasTibber && live.tibberKwh ? `${dec((live.spot! / live.tibberKwh) * 100)} öre/kWh` : '')}
+            {line('Spotpris, kr', 'spot', perKwh(live.spot))}
             {line('Grid Rewards, kr (dras av)', 'rewards', live.rewards ? `−${dec(live.rewards)} kr` : '')}
-            {line('Fasta påslag, öre/kWh', 'markupOre', amount(live.hasTibber && live.markupOre !== null, live.markup))}
-            {line('Rörliga kostnader, öre/kWh', 'variableOre', amount(live.hasTibber && live.variableOre !== null, live.variable))}
+            {line('Fasta påslag, kr', 'markupKr', perKwh(live.markupKr))}
+            {line('Rörliga kostnader, kr', 'variableKr', perKwh(live.variableKr))}
             {line('Månadsavgift, kr', 'monthlyFee')}
             {line('Fakturans summa, kr', 'tibberTotal', check(live.tibberTotal, live.tibberCalc, live.hasTibber))}
           </section>

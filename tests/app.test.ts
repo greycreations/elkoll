@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.ts';
 import { openDb } from '../server/db.ts';
-import { breakEvenOre, compare, derive, previousPeriod, readMonth, summarize, validateMonth, DEFAULT_SETTINGS } from '../shared/calc.ts';
+import { breakEvenOre, compare, derive, previousPeriod, readMonth, summarize, validateMonth, DEFAULT_SETTINGS, NUMBERS } from '../shared/calc.ts';
 import { parseCsv, toCsv } from '../shared/csv.ts';
 
 // Påhittade, jämna siffror så att summorna går att räkna i huvudet.
 const raw = {
-  year: 2026, month: 1, contract: 'kvart', tibberKwh: 1000, spot: 1000, rewards: 40, markupOre: 6, variableOre: 4, monthlyFee: 40,
+  year: 2026, month: 1, contract: 'kvart', tibberKwh: 1000, spot: 1000, rewards: 40, markupKr: 60, variableKr: 40, monthlyFee: 40,
   gridYearFee: 6000, transferOre: 20, taxOre: 40, startReading: 5000, endReading: 6000, carKwh: 250,
 };
 const base = readMonth(raw);
@@ -79,6 +79,20 @@ test('CSV fram och tillbaka, med decimalkomma', () => {
   assert.ok('error' in parseCsv('år;kwh\n2026;1'));
   const csv = toCsv([base]);
   assert.ok('error' in parseCsv(csv + csv.split('\r\n')[1]));
+});
+
+test('påslag i öre/kWh räknas om till kronor', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'elkoll-')), 'ore.db');
+  const old = new DatabaseSync(path);
+  const numbers = NUMBERS.map((f) => `${f.replace(/^(markup|variable)Kr$/, '$1Ore')} REAL`).join(', ');
+  old.exec(`CREATE TABLE months (id INTEGER PRIMARY KEY, year INTEGER, month INTEGER, contract TEXT, ${numbers}, startDate TEXT, endDate TEXT);
+    INSERT INTO months (year, month, contract, tibberKwh, markupOre, variableOre) VALUES (2026, 1, 'kvart', 2000, 6, 3.98)`);
+  old.close();
+  for (let i = 0; i < 2; i++) {
+    const migrated = openDb(path);
+    assert.deepEqual([migrated.list()[0].markupKr, migrated.list()[0].variableKr], [120, 79.6]);
+    migrated.close();
+  }
 });
 
 test('databas från första versionen sparas undan', () => {

@@ -5,7 +5,7 @@ export const VAT = 1.25;
 
 /** Tal från fakturorna. Tibbers belopp är exkl. moms, Härrydas inkl. moms, precis som de står. */
 export const NUMBERS = [
-  'tibberKwh', 'spot', 'rewards', 'markupOre', 'variableOre', 'monthlyFee', 'tibberTotal',
+  'tibberKwh', 'spot', 'rewards', 'markupKr', 'variableKr', 'monthlyFee', 'tibberTotal',
   'fuse', 'gridYearFee', 'transferOre', 'taxOre', 'startReading', 'endReading', 'gridTotal',
   'carKwh', 'carCost', 'spotOre',
 ] as const;
@@ -32,8 +32,8 @@ export function derive<T extends MonthInput>(m: T) {
   const gridKwh = hasGrid ? m.endReading! - m.startReading! : 0;
   const kwh = m.tibberKwh ?? gridKwh;
 
-  const markup = round2(((m.tibberKwh ?? 0) * (m.markupOre ?? 0)) / 100);
-  const variable = round2(((m.tibberKwh ?? 0) * (m.variableOre ?? 0)) / 100);
+  const markup = m.markupKr ?? 0;
+  const variable = m.variableKr ?? 0;
   const tibberExVat = hasTibber ? m.spot! - (m.rewards ?? 0) + markup + variable + (m.monthlyFee ?? 0) : 0;
   const tibberCalc = round2(tibberExVat * VAT);
   // Fakturans summa gäller när den är ifylld, så att totalen blir det som faktiskt betalats.
@@ -125,8 +125,8 @@ export function readMonth(raw: Raw): MonthInput {
 }
 
 const LABELS: Record<(typeof NUMBERS)[number], string> = {
-  tibberKwh: 'Tibber: förbrukning', spot: 'Spotpris', rewards: 'Grid Rewards', markupOre: 'Fasta påslag',
-  variableOre: 'Rörliga kostnader', monthlyFee: 'Månadsavgift', tibberTotal: 'Tibber: fakturans summa',
+  tibberKwh: 'Tibber: förbrukning', spot: 'Spotpris', rewards: 'Grid Rewards', markupKr: 'Fasta påslag',
+  variableKr: 'Rörliga kostnader', monthlyFee: 'Månadsavgift', tibberTotal: 'Tibber: fakturans summa',
   fuse: 'Säkring', gridYearFee: 'Fast avgift', transferOre: 'Elöverföring', taxOre: 'Energiskatt',
   startReading: 'Avläsning vid start', endReading: 'Avläsning vid slut', gridTotal: 'Härryda: fakturans summa',
   carKwh: 'Bilens kWh', carCost: 'Bilens kostnad', spotOre: 'Kvartsprisets snitt',
@@ -156,7 +156,7 @@ export function validateMonth(raw: Raw): { value: MonthInput } | { error: string
     const missing = keys.filter((k) => value[k] === null).map((k) => LABELS[k]);
     if (missing.length) errors.push(`${company}-fakturan saknar: ${missing.join(', ')}.`);
   };
-  if (tibber) need(['tibberKwh', 'spot', 'markupOre', 'variableOre', 'monthlyFee'], 'Tibber');
+  if (tibber) need(['tibberKwh', 'spot', 'markupKr', 'variableKr', 'monthlyFee'], 'Tibber');
   if (grid) need(['gridYearFee', 'transferOre', 'taxOre', 'startReading', 'endReading'], 'Härryda');
   if (!tibber && !grid) errors.push('Fyll i minst en av fakturorna.');
   if (grid && value.startReading !== null && value.endReading !== null && value.endReading < value.startReading) {

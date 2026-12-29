@@ -20,6 +20,17 @@ export function openDb(path: string) {
     );
     CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);
   `);
+  // Påslag och rörliga kostnader sparades först i öre/kWh. Räkna om dem till kronor.
+  const current = db.prepare('PRAGMA table_info(months)').all() as { name: string }[];
+  if (!current.some((c) => c.name === 'markupKr')) {
+    db.exec(`
+      BEGIN;
+      ALTER TABLE months ADD COLUMN markupKr REAL;
+      ALTER TABLE months ADD COLUMN variableKr REAL;
+      UPDATE months SET markupKr = round(tibberKwh * markupOre / 100, 2), variableKr = round(tibberKwh * variableOre / 100, 2);
+      COMMIT;
+    `);
+  }
   const values = (m: MonthInput) => FIELDS.map((f) => m[f]);
   const insert = db.prepare(`INSERT INTO months (${FIELDS.join(',')}) VALUES (${FIELDS.map(() => '?').join(',')})`);
   const update = db.prepare(`UPDATE months SET ${FIELDS.map((f) => `${f} = ?`).join(',')} WHERE id = ?`);

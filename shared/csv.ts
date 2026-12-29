@@ -2,8 +2,8 @@ import { validateMonth, type MonthInput } from './calc.ts';
 
 const COLUMNS: [string, keyof MonthInput][] = [
   ['år', 'year'], ['månad', 'month'], ['avtal', 'contract'], ['kvartspris_öre', 'spotOre'],
-  ['tibber_kwh', 'tibberKwh'], ['spot_kr', 'spot'], ['rewards_kr', 'rewards'], ['påslag_öre', 'markupOre'],
-  ['rörligt_öre', 'variableOre'], ['månadsavgift_kr', 'monthlyFee'], ['tibber_faktura_kr', 'tibberTotal'],
+  ['tibber_kwh', 'tibberKwh'], ['spot_kr', 'spot'], ['rewards_kr', 'rewards'], ['påslag_kr', 'markupKr'],
+  ['rörligt_kr', 'variableKr'], ['månadsavgift_kr', 'monthlyFee'], ['tibber_faktura_kr', 'tibberTotal'],
   ['säkring_a', 'fuse'], ['fast_avgift_år_kr', 'gridYearFee'], ['överföring_öre', 'transferOre'], ['skatt_öre', 'taxOre'],
   ['start_datum', 'startDate'], ['start_kwh', 'startReading'], ['slut_datum', 'endDate'], ['slut_kwh', 'endReading'],
   ['nät_faktura_kr', 'gridTotal'], ['bil_kwh', 'carKwh'], ['bil_kr', 'carCost'],

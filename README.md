@@ -37,7 +37,7 @@ Exporten innehåller alla månader men inte de jämförelsepriser du ställt in.
 
 Månaden är den då elen förbrukades. Skriv av siffrorna som de står på fakturorna:
 
-- **Tibber** (belopp exkl. moms): kWh, spotpris, Grid Rewards, fasta påslag och rörliga kostnader i öre/kWh,
+- **Tibber** (belopp exkl. moms): kWh, spotpris, Grid Rewards, fasta påslag och rörliga kostnader i kronor,
   månadsavgift och fakturans summa. Appen lägger på 25 % moms.
 - **Härryda Energi** (belopp inkl. moms): säkring, fast avgift per år, elöverföring och energiskatt i öre/kWh,
   mätaravläsning vid start och slut samt fakturans summa.
