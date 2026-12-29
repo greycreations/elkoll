@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'reac
 import { derive, FIELDS, MONTHS, readMonth, VAT, type Row } from '../../shared/calc.ts';
 import { api } from './api.ts';
 import { dec, num } from './format.ts';
+import { InvoiceImport, type Values } from './InvoiceImport.tsx';
 
 type Key = (typeof FIELDS)[number];
 type Form = Record<Key, string>;
@@ -123,9 +124,24 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
   const perKwh = (v: number | null) => (live.tibberKwh && v !== null && Number.isFinite(v) ? `${dec((v / live.tibberKwh) * 100)} öre/kWh` : '');
   const gridReady = live.hasGrid && live.gridKwh >= 0;
 
+  const imported = async (year: number, id: number) => {
+    // Ett öppet formulär för samma månad skulle annars kunna spara tillbaka de gamla värdena.
+    if (editing === id) reset();
+    await reload();
+    onSaved(year);
+  };
+  const editImported = (values: Values, id: number | null) => {
+    setDraft(Object.fromEntries(FIELDS.map((k) => [k, k === 'contract' || k === 'startDate' || k === 'endDate' ? String(values[k] ?? '') : text(values[k])])) as Form);
+    setEditing(id);
+    setMessage({ text: 'Värdena från fakturan är ifyllda. Kontrollera och spara.', bad: false });
+    document.getElementById('month-form')?.scrollIntoView();
+  };
+
   return (
     <div className="stack">
-      <form className="stack" onSubmit={save}>
+      <InvoiceImport months={months} onSaved={imported} onEdit={editImported} />
+
+      <form id="month-form" className="stack" onSubmit={save}>
         <section className="card">
           <h2>{editing === null ? 'Lägg till månad' : 'Redigera månad'}</h2>
           <div className="fields">
@@ -228,7 +244,7 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
                         </>
                       ) : (
                         <>
-                          <button aria-label={`Redigera ${name}`} onClick={() => { setDraft(toForm(months, m)); setEditing(m.id); setMessage({ text: '', bad: false }); scrollTo({ top: 0 }); }}>Redigera</button>
+                          <button aria-label={`Redigera ${name}`} onClick={() => { setDraft(toForm(months, m)); setEditing(m.id); setMessage({ text: '', bad: false }); document.getElementById('month-form')?.scrollIntoView(); }}>Redigera</button>
                           <button className="bad" aria-label={`Ta bort ${name}`} onClick={() => setConfirm(m.id)}>Ta bort</button>
                         </>
                       )}

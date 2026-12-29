@@ -73,3 +73,12 @@ table.data tbody td:nth-child(1), table.data thead tr:last-child th:nth-child(1)
 table.data tbody td:nth-child(2), table.data thead tr:last-child th:nth-child(2) { left: 48px; }
 table.data tbody tr.editing td:nth-child(-n+2) { background: #e8f1fc; }
 table.data tbody tr.deleting td:nth-child(-n+2) { background: #fbe9e5; }
+
+.drop { border: 2px dashed #c3c8c4; }
+.drop.over { border-color: #1d5fae; background: #e8f1fc; }
+.drop h2, .drop .head p { margin-bottom: 4px; }
+.invoice { border-top: 1px solid #c3c8c4; margin-top: 16px; padding-top: 16px; }
+.invoice h3 { margin: 0 0 8px; }
+.invoice h4 { margin: 0; }
+.invoice dl div { padding: 6px 0; }
+.invoice .actions { margin-top: 16px; }

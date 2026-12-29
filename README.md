@@ -4,7 +4,7 @@ Håll koll på elförbrukning och elkostnad månad för månad.
 
 - **Analys:** kostnad per kostnadsslag, förbrukning mot föregående år, öre/kWh och bilens laddning.
 - **Fast vs rörligt:** vad ett fast pris hade kostat jämfört med kvartspris, månad för månad.
-- **Data:** lägg in, redigera och ta bort månader. Import och export som CSV.
+- **Data:** importera PDF-fakturor, lägg in, redigera och ta bort månader. Import och export som CSV.
 
 ## Installera
 
@@ -44,6 +44,15 @@ Månaden är den då elen förbrukades. Skriv av siffrorna som de står på fakt
 
 En månad kan sparas med bara den ena fakturan och kompletteras senare. Fakturans summa gäller i analysen när den
 är ifylld, annars räknas den ut från posterna.
+
+## Importera PDF-fakturor
+
+Under **Data** kan du dra in fakturorna från Tibber och Härryda Energi. Appen läser värdena, väljer månad efter
+förbrukningsperioden på fakturan (inte fakturadatumet) och visar allt för kontroll innan något sparas. Har du släppt fakturor för flera månader kan du spara dem med **Spara alla**; månader där ett sparat värde skulle ändras sparas var för sig. Bilens värden fylls i för hand.
+
+PDF:en läses i webbläsaren och skickas aldrig till servern. Bara formulärets fält plockas ut.
+Importen bygger på fakturornas nuvarande utformning för kvartsprisavtal. Ändras den kan vissa fält bli tomma.
+Inskannade eller fotograferade fakturor går inte att läsa.
 
 ## CSV-format
 
