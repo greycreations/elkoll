@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MONTHS, previousPeriod, ratio, sum, summarize, type Row } from '../../shared/calc.ts';
 import type { Filter } from './App.tsx';
 import { COLORS, kr, num } from './format.ts';
@@ -103,6 +103,13 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
   // Med två år bredvid varandra får texten bara plats stående.
   const bothYears = yearly.some((m) => m.prev) && yearly.some((m) => m.cur);
 
+  // Husets och bilens del. Kronorna gäller förbrukningen, utan fasta avgifter, precis som bilens beräknade kostnad.
+  const usageCost = sum(selected, (m) => m.energyCost + m.gridVariable);
+  const shares = [
+    { title: 'Förbrukning', house: Math.max(0, now.kwh - now.carKwh), car: now.carKwh, unit: 'kWh' },
+    { title: 'Kostnad', house: Math.max(0, usageCost - now.carCost), car: now.carCost, unit: 'kr' },
+  ];
+
   // Recharts ger index för den stapel man klickar på.
   const drill = (_: unknown, index: number) => setFilter(buckets[index].pick);
   const axis = { tickLine: false, axisLine: false, fontSize: 12 } as const;
@@ -176,6 +183,45 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
           </ResponsiveContainer>
           </Wide>
         </div>
+      </section>
+
+      <section className="card">
+        <h2>Huset och bilen</h2>
+        <div className="donuts">
+          {shares.map((s) => {
+            const total = s.house + s.car;
+            const slices = [
+              { name: 'Huset', value: s.house, fill: COLORS.neutral },
+              { name: 'Bilen', value: s.car, fill: COLORS.car },
+            ];
+            return (
+              <div key={s.title}>
+                <h3>{s.title}</h3>
+                {total > 0 ? (
+                  <div className="donut">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <PieChart>
+                        <Pie data={slices} dataKey="value" nameKey="name" innerRadius={62} outerRadius={96}
+                          startAngle={90} endAngle={-270} stroke="#fff" strokeWidth={2} isAnimationActive={false} />
+                        <Tooltip formatter={tip(s.unit)} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="donut-total"><strong>{num(total)}</strong>{s.unit}</div>
+                  </div>
+                ) : <p className="muted">Ingen data</p>}
+                <dl>
+                  {slices.map((p) => (
+                    <div key={p.name}>
+                      <dt><span className="swatch" style={{ background: p.fill }} /> {p.name}</dt>
+                      <dd>{num(p.value)} {s.unit} · {num(ratio(p.value, total) * 100)} %</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            );
+          })}
+        </div>
+        <p className="muted small">Kostnaden är det förbrukningen kostat: elen och de rörliga nätavgifterna. Fasta avgifter räknas inte med.</p>
       </section>
 
       <section className="card">

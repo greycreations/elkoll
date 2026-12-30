@@ -98,3 +98,10 @@ a { color: #1d5fae; }
 nav a, a.button { color: inherit; }
 a.button.primary { color: #fff; }
 @media (max-width: 600px) { header nav { width: 100%; } nav a { flex: 1; text-align: center; padding: 11px 4px; } }
+
+.donuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 32px; }
+.donuts h3 { margin-top: 0; text-align: center; }
+.donut { position: relative; }
+.donut .recharts-tooltip-wrapper { z-index: 1; }
+.donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; }
+.donut-total strong { font-size: 24px; }
