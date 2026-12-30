@@ -4,7 +4,8 @@ Håll koll på elförbrukning och elkostnad månad för månad.
 
 - **Analys:** kostnad per kostnadsslag, förbrukning mot föregående år, öre/kWh och bilens laddning.
 - **Fast vs rörligt:** vad ett fast pris hade kostat jämfört med kvartspris, månad för månad.
-- **Data:** importera PDF-fakturor, lägg in, redigera och ta bort månader. Import och export som CSV.
+- **Elavtal:** dagens fasta elavtal, vilka som ligger under din brytpunkt, prisutveckling samt elnät och skatt.
+- **Data:** importera PDF-fakturor, lägg in, redigera och ta bort månader. Säkerhetskopiera och återställ, samt import och export som CSV.
 
 ## Installera
 
@@ -30,8 +31,27 @@ Exponera den inte mot internet. Vill du bara nå den från datorn den körs på,
 ## Data och säkerhetskopia
 
 Databasen (SQLite) ligger i Docker-volymen `elkoll-data` och finns kvar när du uppdaterar.
-`docker compose down -v` raderar den. Säkerhetskopiera med **Exportera CSV** under Data.
-Exporten innehåller alla månader men inte de jämförelsepriser du ställt in.
+`docker compose down -v` raderar den. Säkerhetskopiera med **Ladda ner säkerhetskopia** under Data.
+Filen (JSON) innehåller alla månader, dina inställningar och prishistoriken. Förvara den någon annanstans än på servern.
+
+Återställ med **Läs in säkerhetskopia**. Månader som redan finns hoppas över, om du inte bockar i att de ska
+skrivas över. Jämförelsepriserna återställs till en tom installation eller när du skriver över.
+En trasig fil avvisas i sin helhet.
+
+## Elavtal och brytpunkt
+
+Servern hämtar priser varje dag efter kl. 18.30 (svensk tid) och behöver därför tillgång till internet.
+
+- **Brytpunkten** är det du betalat Tibber per kWh de senaste tolv månaderna, alla avgifter inräknade.
+  Ett erbjudande under den hade varit billigare under perioden. Det säger inget säkert om framtiden.
+  Med färre än tolv Tibber-fakturor blir siffran missvisande, och appen säger till om det.
+- **Priser** kommer från [kollaelpris.se](https://www.kollaelpris.se/sv?typ=fixed#resultat): den öppna datafilen ger
+  lägsta pris och median per elområde för 1, 2 och 3 år. Leverantörsnamn finns för de 15 billigaste i SE3 och läses
+  från deras jämförelsesida. Ändras sidan försvinner namnen, men övriga priser hämtas ändå.
+- **Nätpriser** kan hämtas från prislistorna hos Härryda Energi, Lerum Nät, Mölndal Energi Nät och Vattenfall.
+- **Historik från gamla Elpris** läses in under Elavtal med filen från ”Hela prisloggen”.
+
+Prishistoriken går inte att hämta i efterhand. Den ingår i säkerhetskopian.
 
 ## Så fyller du i en månad
 

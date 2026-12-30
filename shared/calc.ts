@@ -132,6 +132,16 @@ const LABELS: Record<(typeof NUMBERS)[number], string> = {
   carKwh: 'Bilens kWh', carCost: 'Bilens kostnad', spotOre: 'Kvartsprisets snitt',
 };
 
+export function parseSettings(raw: unknown): Settings | null {
+  const settings = {} as Settings;
+  for (const key of ['fixedOre', 'fixedFee', 'spotFee'] as const) {
+    const n = parseNumber((raw as Partial<Settings> | null | undefined)?.[key]);
+    if (n === null || !Number.isFinite(n) || n < 0) return null;
+    settings[key] = n;
+  }
+  return settings;
+}
+
 export function validateMonth(raw: Raw): { value: MonthInput } | { error: string } {
   const value = readMonth(raw);
   const errors: string[] = [];

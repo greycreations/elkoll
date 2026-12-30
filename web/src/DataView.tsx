@@ -53,18 +53,19 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
   const [message, setMessage] = useState({ text: '', bad: false });
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [backup, setBackup] = useState({ text: '', bad: false });
   const form = draft ?? blank(months);
   const live = derive(readMonth(form));
 
   const reset = () => { setDraft(null); setEditing(null); };
-  const run = async (action: () => Promise<string>) => {
+  const run = async (action: () => Promise<string>, report = setMessage) => {
     setBusy(true);
     try {
       const done = await action();
       await reload();
-      setMessage({ text: done, bad: false });
+      report({ text: done, bad: false });
     } catch (e) {
-      setMessage({ text: (e as Error).message, bad: true });
+      report({ text: (e as Error).message, bad: true });
     } finally {
       setBusy(false);
     }
@@ -85,16 +86,17 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
     if (editing === m.id) reset();
     return `${MONTHS[m.month - 1]} ${m.year} borttagen.`;
   });
-  const importFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    void run(async () => {
-      const r = await api.importCsv(await file.text(), overwrite);
-      reset();
-      return `Import klar: ${r.added} nya, ${r.updated} uppdaterade, ${r.skipped} fanns redan och hoppades över.`;
-    }).finally(() => { input.value = ''; });
-  };
+  const readFile = (send: (text: string) => Promise<{ added: number; updated: number; skipped: number; settings?: boolean; priceDays?: number }>) =>
+    (e: ChangeEvent<HTMLInputElement>) => {
+      const input = e.target;
+      const file = input.files?.[0];
+      if (!file) return;
+      void run(async () => {
+        const r = await send(await file.text());
+        reset();
+        return `Import klar: ${r.added} nya, ${r.updated} uppdaterade, ${r.skipped} fanns redan och hoppades över.${r.settings ? ' Inställningarna återställdes.' : ''}${r.priceDays ? ` ${r.priceDays} dagars prishistorik lästes in.` : ''}`;
+      }, setBackup).finally(() => { input.value = ''; });
+    };
 
   const bind = (key: Key) => ({ value: form[key], onChange: (e: { target: { value: string } }) => setDraft({ ...form, [key]: e.target.value }) });
   const input = (key: Key, label: string) => <input inputMode="decimal" aria-label={label} {...bind(key)} />;
@@ -140,6 +142,26 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
   return (
     <div className="stack">
       <InvoiceImport months={months} onSaved={imported} onEdit={editImported} />
+
+      <section className="card">
+        <div className="head">
+          <div>
+            <h2>Säkerhetskopia</h2>
+            <p className="muted small">Filen innehåller alla månader, dina inställningar och prishistoriken. Spara den någon annanstans än på servern.</p>
+          </div>
+          <div className="actions">
+            <a className="button primary" href="/api/backup" download>Ladda ner säkerhetskopia</a>
+            <label className="button">Läs in säkerhetskopia<input className="hidden" type="file" accept=".json,application/json" disabled={busy} onChange={readFile((text) => api.restore(text, overwrite))} /></label>
+          </div>
+        </div>
+        <div className="actions">
+          <label className="inline"><input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />Skriv över befintliga månader vid inläsning</label>
+          <span className="push muted small">För kalkylprogram:</span>
+          <label className="button">Importera CSV<input className="hidden" type="file" accept=".csv,text/csv" disabled={busy} onChange={readFile((text) => api.importCsv(text, overwrite))} /></label>
+          <a className="button" href="/api/export.csv">Exportera CSV</a>
+        </div>
+        <p role="status" className={backup.bad ? 'bad' : 'good'}>{backup.text}</p>
+      </section>
 
       <form id="month-form" className="stack" onSubmit={save}>
         <section className="card">
@@ -201,14 +223,7 @@ export function DataView({ months, selected, reload, onSaved }: Props) {
       </form>
 
       <section className="card">
-        <div className="head">
-          <h2>Registrerade månader</h2>
-          <div className="actions">
-            <label className="inline"><input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />Skriv över befintliga vid import</label>
-            <label className="button">Importera CSV<input className="hidden" type="file" accept=".csv,text/csv" onChange={importFile} /></label>
-            <a className="button" href="/api/export.csv">Exportera CSV</a>
-          </div>
-        </div>
+        <h2>Registrerade månader</h2>
         <div className="scroll">
           <table className="data">
             <thead>

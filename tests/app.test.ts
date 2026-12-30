@@ -9,6 +9,8 @@ import { createApp } from '../server/app.ts';
 import { openDb } from '../server/db.ts';
 import { breakEvenOre, compare, derive, previousPeriod, readMonth, summarize, validateMonth, DEFAULT_SETTINGS, NUMBERS } from '../shared/calc.ts';
 import { parseCsv, toCsv } from '../shared/csv.ts';
+import { parseBackup, toBackup } from '../shared/backup.ts';
+import { DEFAULT_PROFILE } from '../shared/market.ts';
 
 // Påhittade, jämna siffror så att summorna går att räkna i huvudet.
 const raw = {
@@ -138,4 +140,40 @@ test('API: inställningar sparas', async () => {
   assert.equal((await send('/settings', 'PUT', { fixedOre: 85, fixedFee: 29, spotFee: 49 })).status, 200);
   assert.equal(db.getSettings().fixedOre, 85);
   assert.equal((await send('/settings', 'PUT', { fixedOre: -1 })).status, 400);
+});
+
+test('API: säkerhetskopia fram och tillbaka till en tom databas', async () => {
+  const source = openDb(':memory:');
+  const target = openDb(':memory:');
+  source.create(base);
+  source.saveSettings({ fixedOre: 77, fixedFee: 1, spotFee: 2 });
+  const servers = [createApp(source).listen(0), createApp(target).listen(0)];
+  const [from, to] = servers.map((s) => `http://127.0.0.1:${(s.address() as AddressInfo).port}/api`);
+  const file = await (await fetch(`${from}/backup`)).text();
+  const restore = (body: string, query = '') =>
+    fetch(`${to}/restore${query}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+
+  assert.deepEqual(await (await restore(file)).json(), { added: 1, updated: 0, skipped: 0, settings: true, priceDays: 0 });
+  assert.deepEqual(target.list(), source.list());
+  assert.deepEqual(target.getSettings(), source.getSettings());
+
+  target.saveSettings(DEFAULT_SETTINGS);
+  assert.deepEqual(await (await restore(file)).json(), { added: 0, updated: 0, skipped: 1, settings: false, priceDays: 0 });
+  assert.deepEqual(target.getSettings(), DEFAULT_SETTINGS);
+  assert.deepEqual(await (await restore(file, '?overwrite=1')).json(), { added: 0, updated: 1, skipped: 0, settings: true, priceDays: 0 });
+
+  assert.equal((await restore('{"app":"annat"}')).status, 400);
+  for (const s of servers) s.close();
+  source.close();
+  target.close();
+});
+
+test('trasig säkerhetskopia avvisas i sin helhet', () => {
+  const good = toBackup([{ id: 1, ...base }], DEFAULT_SETTINGS, DEFAULT_PROFILE, []);
+  assert.ok('months' in parseBackup({ app: 'elkoll', version: 1, months: good.months, settings: good.settings }));
+  assert.ok('months' in parseBackup(good));
+  assert.ok('error' in parseBackup({ ...good, months: [good.months[0], { year: 2026, month: 13 }] }));
+  assert.ok('error' in parseBackup({ ...good, months: [good.months[0], good.months[0]] }));
+  assert.ok('error' in parseBackup({ ...good, settings: {} }));
+  assert.ok('error' in parseBackup(null));
 });

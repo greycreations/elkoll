@@ -4,8 +4,11 @@ import { api } from './api.ts';
 import { Analysis } from './Analysis.tsx';
 import { Compare } from './Compare.tsx';
 import { DataView } from './DataView.tsx';
+import { OfferAlert } from './OfferAlert.tsx';
+import { Offers } from './Offers.tsx';
+import { useMarket } from './useMarket.ts';
 
-const VIEWS = { analys: 'Analys', jamfor: 'Fast vs rörligt', data: 'Data' };
+const VIEWS = { analys: 'Analys', jamfor: 'Fast vs rörligt', avtal: 'Elavtal', data: 'Data' };
 type View = keyof typeof VIEWS;
 export interface Filter { year: number; month: number }
 
@@ -37,6 +40,7 @@ export function App() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
+  const market = useMarket(months ?? []);
   const years = [...new Set((months ?? []).map((m) => m.year))];
   const latest = years.at(-1) ?? new Date().getFullYear();
   const filter: Filter = { year: year === null || (year !== 0 && !years.includes(year)) ? latest : year, month };
@@ -61,7 +65,7 @@ export function App() {
 
       {months && settings && (
         <>
-          {months.length > 0 && (
+          {months.length > 0 && view !== 'avtal' && (
             <div className="card filters">
               <strong>År</strong>
               <div className="chips">
@@ -81,7 +85,9 @@ export function App() {
           )}
 
           {view === 'data' ? (
-            <DataView months={months} selected={selected} reload={reload} onSaved={(y) => { setYear(y); setMonth(0); }} />
+            <DataView months={months} selected={selected} reload={async () => { await Promise.all([reload(), market.reload()]); }} onSaved={(y) => { setYear(y); setMonth(0); }} />
+          ) : view === 'avtal' ? (
+            <Offers market={market} months={months} settings={settings} onSettings={setSettings} />
           ) : months.length === 0 ? (
             <div className="card empty">
               <h2>Inga månader ännu</h2>
@@ -89,7 +95,10 @@ export function App() {
               <a className="button primary" href="#data">Till Data</a>
             </div>
           ) : view === 'analys' ? (
-            <Analysis months={months} selected={selected} filter={filter} setFilter={setFilter} />
+            <div className="stack">
+              <OfferAlert market={market} />
+              <Analysis months={months} selected={selected} filter={filter} setFilter={setFilter} />
+            </div>
           ) : (
             <Compare selected={selected} settings={settings} onSettings={setSettings} />
           )}

@@ -1,15 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MONTHS, previousPeriod, ratio, sum, summarize, type Row } from '../../shared/calc.ts';
 import type { Filter } from './App.tsx';
 import { COLORS, kr, num } from './format.ts';
+import { barTopLabel, StackLabels } from './labels.tsx';
 
 const PARTS = [
-  { key: 'energyCost', label: 'Förbrukad el', color: COLORS.energy },
-  { key: 'gridVariable', label: 'Elnät rörligt', color: COLORS.gridVariable },
-  { key: 'supplierFee', label: 'Elhandel fast', color: COLORS.supplierFee },
-  { key: 'gridFee', label: 'Elnät fast', color: COLORS.gridFee },
+  { key: 'energyCost', label: 'Förbrukad el', color: COLORS.energy, ink: '#fff' },
+  { key: 'gridVariable', label: 'Elnät rörligt', color: COLORS.gridVariable, ink: '#17201c' },
+  { key: 'supplierFee', label: 'Elhandel fast', color: COLORS.supplierFee, ink: '#17201c' },
+  { key: 'gridFee', label: 'Elnät fast', color: COLORS.gridFee, ink: '#17201c' },
 ] as const;
+
+/** Rullar sidledes på smala skärmar och börjar vid den senaste stapeln med data. */
+function Wide({ filled, children }: { filled: boolean[]; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const end = (filled.lastIndexOf(true) + 1) / filled.length;
+  useEffect(() => {
+    const el = ref.current!;
+    el.scrollLeft = Math.max(0, el.scrollWidth * end - el.clientWidth);
+  }, [end]);
+  return <div className="scroll" ref={ref}><div className="wide">{children}</div></div>;
+}
 
 interface Props { months: Row[]; selected: Row[]; filter: Filter; setFilter: (f: Partial<Filter>) => void }
 
@@ -29,6 +41,19 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
     ...Object.fromEntries(PARTS.map((p) => [p.key, sum(b.rows, (m) => m[p.key])])),
     car: sum(b.rows, (m) => m.carUsed),
     house: sum(b.rows, (m) => m.kwh - m.carUsed),
+  }));
+
+  const values = buckets as unknown as Record<(typeof PARTS)[number]['key'] | 'car' | 'house', number>[];
+  const costStacks = buckets.map((b, i) => ({
+    name: b.name,
+    segments: PARTS.filter((p) => !hidden.includes(p.key)).map((p) => ({ value: values[i][p.key], color: p.color, ink: p.ink, label: true })),
+  }));
+  const carStacks = buckets.map((b) => ({
+    name: b.name,
+    segments: [
+      { value: b.car, color: COLORS.car, ink: '#fff', label: true },
+      { value: b.house, color: COLORS.neutral, ink: '#17201c', label: false },
+    ],
   }));
 
   const now = summarize(selected);
@@ -75,6 +100,9 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
     ['Snittpris för laddningen', `${num(ratio(now.carCost, now.carKwh) * 100)} öre/kWh`],
   ];
 
+  // Med två år bredvid varandra får texten bara plats stående.
+  const bothYears = yearly.some((m) => m.prev) && yearly.some((m) => m.cur);
+
   // Recharts ger index för den stapel man klickar på.
   const drill = (_: unknown, index: number) => setFilter(buckets[index].pick);
   const axis = { tickLine: false, axisLine: false, fontSize: 12 } as const;
@@ -99,7 +127,7 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
         <div className="head">
           <div>
             <h2>{month ? `${MONTHS[month - 1]}, år för år` : year ? `Kostnad per månad ${year}` : 'Kostnad per år'}</h2>
-            <div className="muted small">Kronor inkl. moms. Klicka på en stapel för att filtrera.</div>
+            <div className="muted small">Kronor inkl. moms, med månadens summa ovanför stapeln. Klicka på en stapel för att filtrera.</div>
           </div>
           <div className="chips">
             {PARTS.map((p) => (
@@ -110,8 +138,9 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
             ))}
           </div>
         </div>
-        <ResponsiveContainer width="100%" height={320}>
-          <BarChart data={buckets}>
+        <Wide filled={buckets.map((b) => b.car + b.house > 0)}>
+        <ResponsiveContainer width="100%" height={400}>
+          <BarChart data={buckets} margin={{ top: 28, right: 14 }}>
             <CartesianGrid vertical={false} stroke="#e6e8e4" />
             <XAxis dataKey="name" {...axis} />
             <YAxis {...axis} width={56} tickFormatter={num} />
@@ -120,8 +149,10 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
               <Bar key={p.key} dataKey={p.key} name={p.label} stackId="cost" fill={p.color} hide={hidden.includes(p.key)}
                 stroke="#fff" strokeWidth={1} maxBarSize={46} onClick={drill} cursor="pointer" isAnimationActive={false} />
             ))}
+            <StackLabels stacks={costStacks} unit="kr" maxBarSize={46} />
           </BarChart>
         </ResponsiveContainer>
+        </Wide>
       </section>
 
       <section className="card split">
@@ -131,36 +162,40 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
         </div>
         <div>
           <div className="keys"><span><i style={{ background: COLORS.car }} />Bilen, kWh</span><span><i style={{ background: COLORS.neutral }} />Huset i övrigt, kWh</span></div>
-          <ResponsiveContainer width="100%" height={230}>
-            <BarChart data={buckets}>
+          <Wide filled={buckets.map((b) => b.car + b.house > 0)}>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={buckets} margin={{ top: 28, right: 14 }}>
               <CartesianGrid vertical={false} stroke="#e6e8e4" />
               <XAxis dataKey="name" {...axis} />
               <YAxis {...axis} width={48} tickFormatter={num} />
               <Tooltip formatter={tip('kWh')} cursor={{ fill: 'rgba(23,32,28,0.06)' }} />
               <Bar dataKey="car" name="Bilen" stackId="kwh" fill={COLORS.car} maxBarSize={40} isAnimationActive={false} />
               <Bar dataKey="house" name="Huset i övrigt" stackId="kwh" fill={COLORS.neutral} maxBarSize={40} isAnimationActive={false} />
+              <StackLabels stacks={carStacks} unit="kWh" maxBarSize={40} />
             </BarChart>
           </ResponsiveContainer>
+          </Wide>
         </div>
       </section>
 
-      <div className="pairs">
-        <section className="card">
+      <section className="card">
           <h2>Förbrukning, kWh</h2>
           <div className="keys"><span><i style={{ background: COLORS.neutral }} />{currentYear - 1}</span><span><i style={{ background: COLORS.energy }} />{currentYear}</span></div>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={yearly} barGap={2}>
+          <Wide filled={yearly.map((m) => Boolean(m.cur || m.prev))}>
+          <ResponsiveContainer width="100%" height={320}>
+            <BarChart data={yearly} barGap={2} margin={{ top: bothYears ? 64 : 24 }}>
               <CartesianGrid vertical={false} stroke="#e6e8e4" />
               <XAxis dataKey="name" {...axis} />
               <YAxis {...axis} width={48} tickFormatter={num} />
               <Tooltip formatter={tip('kWh')} cursor={{ fill: 'rgba(23,32,28,0.06)' }} />
-              <Bar dataKey="prev" name={String(currentYear - 1)} fill={COLORS.neutral} isAnimationActive={false} />
-              <Bar dataKey="cur" name={String(currentYear)} fill={COLORS.energy} isAnimationActive={false} />
+              <Bar dataKey="prev" name={String(currentYear - 1)} fill={COLORS.neutral} label={barTopLabel('kWh', bothYears)} isAnimationActive={false} />
+              <Bar dataKey="cur" name={String(currentYear)} fill={COLORS.energy} label={barTopLabel('kWh', bothYears)} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
-        </section>
+          </Wide>
+      </section>
 
-        <section className="card">
+      <section className="card">
           <h2>Vad kostar en kWh {currentYear}? (öre)</h2>
           <div className="keys"><span><i style={{ background: COLORS.car }} />Allt inräknat</span><span><i style={{ background: COLORS.energy }} />Bara elhandel</span></div>
           <ResponsiveContainer width="100%" height={240}>
@@ -173,8 +208,9 @@ export function Analysis({ months, selected, filter, setFilter }: Props) {
               <Line dataKey="energy" name="Bara elhandel" stroke={COLORS.energy} strokeWidth={2} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
-        </section>
+      </section>
 
+      <div className="pairs">
         <section className="card">
           <h2>Värt att notera</h2>
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
